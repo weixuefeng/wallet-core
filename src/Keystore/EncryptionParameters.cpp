@@ -5,11 +5,16 @@
 #include "EncryptionParameters.h"
 
 #include "../Hash.h"
+#include "memory/memzero_wrapper.h"
 
 #include <TrezorCrypto/aes.h>
 #include <TrezorCrypto/pbkdf2.h>
 #include <TrezorCrypto/scrypt.h>
 #include <cassert>
+#include <cerrno>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
 
 using namespace TW;
 
@@ -24,12 +29,17 @@ static Data computeMAC(Iter begin, Iter end, const Data& key) {
     return Hash::keccak256(data);
 }
 
-static Data deriveScryptKey(const Data& password, const ScryptParameters& params, size_t keyLength) {
+static Data deriveScryptKey(const Data& password, const ScryptParameters& params, bool encrypting) {
     const byte emptyPassword = 0;
     const auto* passwordBytes = password.empty() ? &emptyPassword : password.data();
-    Data key(keyLength);
+    Data key(ScryptParameters::defaultDesiredKeyLength);
     if (scrypt(passwordBytes, password.size(), params.salt.data(), params.salt.size(),
                params.n, params.r, params.p, key.data(), key.size()) != 0) {
+        const auto error = errno;
+        memzero(key.data(), key.size());
+        if (encrypting) {
+            throw std::system_error(error, std::generic_category(), "scrypt key derivation failed");
+        }
         throw DecryptionError::keyDerivationFailed;
     }
     return key;
@@ -79,7 +89,20 @@ nlohmann::json EncryptionParameters::json() const {
 EncryptedPayload::EncryptedPayload(const Data& password, const Data& data, const EncryptionParameters& params)
     : params(std::move(params)), _mac() {
     const auto& scryptParams = std::get<ScryptParameters>(this->params.kdfParams);
-    const auto derivedKey = deriveScryptKey(password, scryptParams, scryptParams.desiredKeyLength);
+    // The `ScryptParameters` fields are public, so a caller can pass values that never went through
+    // `validate()`: only the value constructor and the JSON constructor enforce it, a plain copy or
+    // assignment does not. Re-validate here, before the derived-key buffer is allocated. This is
+    // what refuses a `desiredKeyLength` other than 32, which used to undersize the buffer that the
+    // AES key schedule and `computeMAC` read with fixed offsets of up to 32 bytes, and it reports a
+    // bad `n`, `r` or `p` as an invalid argument instead of letting it reach scrypt(), where the
+    // same failure would be indistinguishable from an allocation failure.
+    if (const auto error = scryptParams.validate(); error.has_value()) {
+        std::stringstream ss;
+        ss << "Invalid scrypt params: " << toString(*error);
+        throw std::invalid_argument(ss.str());
+    }
+
+    const auto derivedKey = deriveScryptKey(password, scryptParams, true);
 
     aes_encrypt_ctx ctx;
     auto result = 0;
@@ -116,13 +139,13 @@ Data EncryptedPayload::decrypt(const Data& password) const {
     auto mac = Data();
 
     if (auto* scryptParams = std::get_if<ScryptParameters>(&params.kdfParams); scryptParams) {
-        derivedKey = deriveScryptKey(password, *scryptParams, scryptParams->defaultDesiredKeyLength);
+        derivedKey = deriveScryptKey(password, *scryptParams, false);
         mac = computeMAC(derivedKey.end() - params.getKeyBytesSize(), derivedKey.end(), encrypted);
     } else if (auto* pbkdf2Params = std::get_if<PBKDF2Parameters>(&params.kdfParams); pbkdf2Params) {
-        derivedKey.resize(pbkdf2Params->defaultDesiredKeyLength);
+        derivedKey.resize(PBKDF2Parameters::defaultDesiredKeyLength);
         pbkdf2_hmac_sha256(password.data(), static_cast<int>(password.size()), pbkdf2Params->salt.data(),
                            static_cast<int>(pbkdf2Params->salt.size()), pbkdf2Params->iterations, derivedKey.data(),
-                           pbkdf2Params->defaultDesiredKeyLength);
+                           PBKDF2Parameters::defaultDesiredKeyLength);
         mac = computeMAC(derivedKey.end() - params.getKeyBytesSize(), derivedKey.end(), encrypted);
     } else {
         throw DecryptionError::unsupportedKDF;
