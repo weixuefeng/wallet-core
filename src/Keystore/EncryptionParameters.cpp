@@ -24,6 +24,17 @@ static Data computeMAC(Iter begin, Iter end, const Data& key) {
     return Hash::keccak256(data);
 }
 
+static Data deriveScryptKey(const Data& password, const ScryptParameters& params, size_t keyLength) {
+    const byte emptyPassword = 0;
+    const auto* passwordBytes = password.empty() ? &emptyPassword : password.data();
+    Data key(keyLength);
+    if (scrypt(passwordBytes, password.size(), params.salt.data(), params.salt.size(),
+               params.n, params.r, params.p, key.data(), key.size()) != 0) {
+        throw DecryptionError::keyDerivationFailed;
+    }
+    return key;
+}
+
 // -----------------
 // Encoding/Decoding
 // -----------------
@@ -67,11 +78,8 @@ nlohmann::json EncryptionParameters::json() const {
 
 EncryptedPayload::EncryptedPayload(const Data& password, const Data& data, const EncryptionParameters& params)
     : params(std::move(params)), _mac() {
-    auto scryptParams = std::get<ScryptParameters>(this->params.kdfParams);
-    auto derivedKey = Data(scryptParams.desiredKeyLength);
-    scrypt(reinterpret_cast<const byte*>(password.data()), password.size(), scryptParams.salt.data(),
-           scryptParams.salt.size(), scryptParams.n, scryptParams.r, scryptParams.p, derivedKey.data(),
-           scryptParams.desiredKeyLength);
+    const auto& scryptParams = std::get<ScryptParameters>(this->params.kdfParams);
+    const auto derivedKey = deriveScryptKey(password, scryptParams, scryptParams.desiredKeyLength);
 
     aes_encrypt_ctx ctx;
     auto result = 0;
@@ -91,7 +99,9 @@ EncryptedPayload::EncryptedPayload(const Data& password, const Data& data, const
     if (result == EXIT_SUCCESS) {
         Data iv = this->params.cipherParams.iv;
         encrypted = Data(data.size());
-        aes_ctr_encrypt(data.data(), encrypted.data(), static_cast<int>(data.size()), iv.data(), aes_ctr_cbuf_inc, &ctx);
+        if (!data.empty()) {
+            aes_ctr_encrypt(data.data(), encrypted.data(), static_cast<int>(data.size()), iv.data(), aes_ctr_cbuf_inc, &ctx);
+        }
         _mac = computeMAC(derivedKey.end() - params.getKeyBytesSize(), derivedKey.end(), encrypted);
     }
 }
@@ -106,10 +116,7 @@ Data EncryptedPayload::decrypt(const Data& password) const {
     auto mac = Data();
 
     if (auto* scryptParams = std::get_if<ScryptParameters>(&params.kdfParams); scryptParams) {
-        derivedKey.resize(scryptParams->defaultDesiredKeyLength);
-        scrypt(password.data(), password.size(), scryptParams->salt.data(),
-               scryptParams->salt.size(), scryptParams->n, scryptParams->r, scryptParams->p, derivedKey.data(),
-               scryptParams->defaultDesiredKeyLength);
+        derivedKey = deriveScryptKey(password, *scryptParams, scryptParams->defaultDesiredKeyLength);
         mac = computeMAC(derivedKey.end() - params.getKeyBytesSize(), derivedKey.end(), encrypted);
     } else if (auto* pbkdf2Params = std::get_if<PBKDF2Parameters>(&params.kdfParams); pbkdf2Params) {
         derivedKey.resize(pbkdf2Params->defaultDesiredKeyLength);
@@ -133,8 +140,10 @@ Data EncryptedPayload::decrypt(const Data& password) const {
         [[maybe_unused]] auto result = aes_encrypt_key(derivedKey.data(), params.getKeyBytesSize(), &ctx);
         assert(result != EXIT_FAILURE);
 
-        aes_ctr_decrypt(encrypted.data(), decrypted.data(), static_cast<int>(encrypted.size()), iv.data(),
-                        aes_ctr_cbuf_inc, &ctx);
+        if (!encrypted.empty()) {
+            aes_ctr_decrypt(encrypted.data(), decrypted.data(), static_cast<int>(encrypted.size()), iv.data(),
+                            aes_ctr_cbuf_inc, &ctx);
+        }
     } else if (encryption == TWStoredKeyEncryptionAes128Cbc) {
         aes_decrypt_ctx ctx;
         [[maybe_unused]] auto result = aes_decrypt_key(derivedKey.data(), params.getKeyBytesSize(), &ctx);
@@ -158,7 +167,7 @@ EncryptedPayload::EncryptedPayload(const nlohmann::json& json) {
 
 nlohmann::json EncryptedPayload::json() const {
     nlohmann::json j = params.json();
-    j[CodingKeys::encrypted] = hex(encrypted);
+    j[CodingKeys::encrypted] = encrypted.empty() ? std::string{} : hex(encrypted);
     j[CodingKeys::mac] = hex(_mac);
     return j;
 }

@@ -36,6 +36,12 @@ set(WALLET_CORE_BINDGEN ${WALLET_CORE_RS_TARGET_DIR}/release/${WALLET_CORE_RS_LI
 if (TW_COMPILE_WASM)
     message(STATUS "Wasm build enabled")
     set(WALLET_CORE_BINDGEN ${WALLET_CORE_RS_TARGET_DIR}/wasm32-unknown-emscripten/release/${WALLET_CORE_RS_LIB})
+    # The arbitrary-data C API translates keystore exceptions into null results.
+    set_source_files_properties(
+        src/interface/TWDataScryptEncryption.cpp
+        src/Keystore/EncryptionParameters.cpp
+        PROPERTIES COMPILE_OPTIONS "-fexceptions"
+    )
     add_subdirectory(wasm)
 endif ()
 

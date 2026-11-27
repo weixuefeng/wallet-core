@@ -34,6 +34,7 @@ FOUNDATION_EXPORT const unsigned char WalletCoreVersionString[];
 #include "TWCoinType.h"
 #include "TWCoinTypeConfiguration.h"
 #include "TWCurve.h"
+#include "TWDataScryptEncryption.h"
 #include "TWDataVector.h"
 #include "TWDerivation.h"
 #include "TWDerivationPath.h"

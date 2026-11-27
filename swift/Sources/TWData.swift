@@ -14,5 +14,6 @@ public func TWDataNSData(_ data: UnsafeRawPointer) -> Data {
     defer {
         TWDataDelete(data)
     }
-    return Data(bytes: TWDataBytes(data), count: TWDataSize(data))
+    let size = TWDataSize(data)
+    return size == 0 ? Data() : Data(bytes: TWDataBytes(data), count: size)
 }

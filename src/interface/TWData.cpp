@@ -14,7 +14,9 @@ using namespace TW;
 TWData *_Nonnull TWDataCreateWithBytes(const uint8_t *_Nonnull bytes, size_t size) {
     auto* data = new Data();
     data->reserve(size);
-    std::copy(bytes, bytes + size, std::back_inserter(*data));
+    if (size != 0) {
+        std::copy(bytes, bytes + size, std::back_inserter(*data));
+    }
     return data;
 }
 

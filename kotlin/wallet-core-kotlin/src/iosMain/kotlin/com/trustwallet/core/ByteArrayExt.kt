@@ -12,7 +12,8 @@ import kotlinx.cinterop.toCValues
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 internal fun COpaquePointer?.readTwBytes(): ByteArray? =
     this?.let {
-        val result = TWDataBytes(it)?.readBytes(TWDataSize(it).toInt())
+        val size = TWDataSize(it).toInt()
+        val result = if (size == 0) ByteArray(0) else TWDataBytes(it)?.readBytes(size)
         TWDataDelete(it)
         result
     }

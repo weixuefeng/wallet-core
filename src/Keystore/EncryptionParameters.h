@@ -75,6 +75,7 @@ enum class DecryptionError {
     invalidKeyFile,
     invalidCipher,
     invalidPassword,
+    keyDerivationFailed,
 };
 
 /// An encrypted payload data

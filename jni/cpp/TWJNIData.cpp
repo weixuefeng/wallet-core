@@ -10,7 +10,9 @@
 jbyteArray TWDataJByteArray(TWData *_Nonnull data, JNIEnv *env) {
     auto dataSize = static_cast<jsize>(TWDataSize(data));
     jbyteArray array = env->NewByteArray(dataSize);
-    env->SetByteArrayRegion(array, 0, dataSize, (jbyte *) TWDataBytes(data));
+    if (array != nullptr && dataSize != 0) {
+        env->SetByteArrayRegion(array, 0, dataSize, (jbyte *) TWDataBytes(data));
+    }
     TWDataDelete(data);
     return array;
 }
