@@ -45,7 +45,7 @@ pub trait UnsignedTransaction: TransactionCommon {
         chain_id: U256,
     ) -> SigningResult<Self::SignedTransaction>;
 
-    fn try_into_signed_r1(
+    fn try_into_signed_p1(
         self,
         signature: nist256p1::Signature,
         chain_id: U256,
@@ -78,7 +78,7 @@ pub trait UnsignedTransactionBox: TransactionCommon {
         chain_id: U256,
     ) -> SigningResult<Box<dyn SignedTransactionBox>>;
 
-    fn try_into_signed_r1(
+    fn try_into_signed_p1(
         self: Box<Self>,
         signature: nist256p1::Signature,
         chain_id: U256,
@@ -106,12 +106,12 @@ where
         Ok(Box::new(signed))
     }
 
-    fn try_into_signed_r1(
+    fn try_into_signed_p1(
         self: Box<Self>,
         signature: nist256p1::Signature,
         chain_id: U256,
     ) -> SigningResult<Box<dyn SignedTransactionBox>> {
-        let signed: <T as UnsignedTransaction>::SignedTransaction = <Self as UnsignedTransaction>::try_into_signed_r1(*self, signature, chain_id)?;
+        let signed: <T as UnsignedTransaction>::SignedTransaction = <Self as UnsignedTransaction>::try_into_signed_p1(*self, signature, chain_id)?;
         Ok(Box::new(signed))
     }
 }

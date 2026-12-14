@@ -55,7 +55,7 @@ impl<Context: EvmContext> Signer<Context> {
             let pre_hash = unsigned.pre_hash(chain_id);
             let signature = private_key.sign(pre_hash)?;
 
-            let signed = unsigned.try_into_signed_r1(signature, chain_id)?;
+            let signed = unsigned.try_into_signed_p1(signature, chain_id)?;
 
             let eth_signature = signed.signature();
 

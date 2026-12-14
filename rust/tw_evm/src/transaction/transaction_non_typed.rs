@@ -50,7 +50,7 @@ impl UnsignedTransaction for TransactionNonTyped {
     }
 
     #[inline]
-    fn try_into_signed_r1(
+    fn try_into_signed_p1(
         self,
         signature: nist256p1::Signature,
         chain_id: U256,

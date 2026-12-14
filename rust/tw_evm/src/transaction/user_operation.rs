@@ -99,7 +99,7 @@ impl UnsignedTransaction for UserOperation {
     }
 
     #[inline]
-    fn try_into_signed_r1(
+    fn try_into_signed_p1(
         self,
         signature: tw_keypair::ecdsa::nist256p1::Signature,
         _chain_id: U256,
