@@ -3,7 +3,7 @@
 // Copyright © 2017 Trust Wallet.
 
 use std::borrow::Cow;
-use tw_any_coin::test_utils::sign_utils::AnySignerHelper;
+use tw_any_coin::test_utils::sign_utils::{assert_sign_with_private_key, AnySignerHelper};
 use tw_coin_registry::coin_type::CoinType;
 use tw_encoding::base58::{self, Alphabet};
 use tw_encoding::hex::DecodeHex;
@@ -31,11 +31,17 @@ fn test_solana_sign_transfer() {
     };
 
     let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
-    let output = signer.sign(CoinType::Solana, input);
+    let output = signer.sign(CoinType::Solana, input.clone());
 
     assert_eq!(output.error, SigningError::OK);
     assert_eq!(output.encoded, "3p2kzZ1DvquqC6LApPuxpTg5CCDVPqJFokGSnGhnBHrta4uq7S2EyehV1XNUVXp51D69GxGzQZUjikfDzbWBG2aFtG3gHT1QfLzyFKHM4HQtMQMNXqay1NAeiiYZjNhx9UvMX4uAQZ4Q6rx6m2AYfQ7aoMUrejq298q1wBFdtS9XVB5QTiStnzC7zs97FUEK2T4XapjF1519EyFBViTfHpGpnf5bfizDzsW9kYUtRDW1UC2LgHr7npgq5W9TBmHf9hSmRgM9XXucjXLqubNWE7HUMhbKjuBqkirRM");
     assert_eq!(output.unsigned_tx, "87PYsiS4MUU1UqXrsDoCBmD5FcKsXhwEBD8hc4zbq78yePu7bLENmbnmjmVbsj4VvaxnZhy4bERndPFzjSRH5WpwKwMLSCKvn9eSDmPESNcdkqne2UdMfWiFoq8ZeQBnF9h98dP8GM9kfzWPjvLmhjwuwA1E2k5WCtfii7LKQ34v6AtmFQGZqgdKiNqygP7ZKusHWGT8ZkTZ");
+    let private_key = b58("A7psj2GW7ZMdY4E5hJq14KMeYg7HFjULSsWSrTXZLvYr");
+    let keyless = Proto::SigningInput {
+        private_key: Cow::default(),
+        ..input.clone()
+    };
+    assert_sign_with_private_key(CoinType::Solana, &input, &keyless, &private_key);
 }
 
 #[test]
@@ -96,7 +102,6 @@ fn test_solana_sign_transfer_with_memo_and_references() {
             "CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq".into(),
             "tFpP7tZUt6zb7YZPpQ11kXNmsc5YzpMXmahGMvCHhqS".into(),
         ],
-        ..Proto::Transfer::default()
     };
     let input = Proto::SigningInput {
         private_key: b58("AevJ4EWcvQ6dptBDvF2Ri5pU6QSBjkzSGHMfbLFKa746"),
@@ -975,4 +980,173 @@ fn test_solana_sign_transfer_token_2022() {
     assert_eq!(output.error, SigningError::OK);
     assert_eq!(output.encoded, "SAXNFUd7dNBu956Gi4XNuvMkKKjS9vp6puz45ErYMHFpMNwC3AQxDxGbweXt4GzY2FnUZ6ubm231NrdwWa8dg9bqgRMaHPLuPiy99YwtvcQ1E6mHxHqq8nL5VaN8wiVnrMU57zCLfHsSsVCHZc5peHHAPXMDE318uMCLLBwgDWuD1FfAvUAyXRSYniXzWG3jtBdDhuDohh13E2TMrtqTcKVv3crejFqFjtsNuW7KCqrZwxCv1ASNiiL2XScQBdHwStyjH2UTqLmT6wjGLiDYy7PZ88Tbz65r8NLr4Vb1aYSTChasfVjMLdybetfNaf4nJuBE4ZuXca7W66txKbHesxQbzrjUCXX12JFbKyaA8KJKBpbgkc9jWJjQkzyn");
     // https://explorer.solana.com/tx/Lg1xWzsC9GatQMu1ZXv23t7snC92RRvbKJe22bsS76GUb8C8a9q3HPkiUnFoK6AWKSoNSsmko1EBnvKkCnL8b7w?cluster=devnet
+}
+
+#[test]
+fn test_solana_sign_sponsored_transfer_token_with_external_fee_payer() {
+    let token_transfer_to_fee_payer = Proto::TokenTransferToFeePayer {
+        fee_token_mint_address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v".into(),
+        fee_recipient_token_address: "reqtRKoVXCKVtvCL47VBxwncifQE8oJL6ZUzo1a28hD".into(),
+        fee_sender_token_address: "5Wa3KnBQAGs2KKZvHGZ7TcWJHexKCgG3F2H6RFMars67".into(),
+        fee_amount: 1,
+        fee_decimals: 6,
+        ..Proto::TokenTransferToFeePayer::default()
+    };
+
+    let create_transfer_token = Proto::TokenTransfer {
+        token_mint_address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v".into(),
+        recipient_token_address: "8CFJPb4MNuUXCn3nmau2VSKY4RyvRhd8796GQgvchdtW".into(),
+        sender_token_address: "5Wa3KnBQAGs2KKZvHGZ7TcWJHexKCgG3F2H6RFMars67".into(),
+        amount: 1,
+        decimals: 6,
+        ..Proto::TokenTransfer::default()
+    };
+    let input = Proto::SigningInput {
+        private_key: b58("9YtuoD4sH4h88CVM8DSnkfoAaLY7YeGC2TarDJ8eyMS5"),
+        recent_blockhash: "Csc3aso6RQS9qav9aCrpCAyLiQXnyGDL1ZymcH1SE9pU".into(),
+        transaction_type: TransactionType::token_transfer_transaction(create_transfer_token),
+        fee_payer_private_key: b58("66ApBuKpo2uSzpjGBraHq7HP8UZMUJzp3um8FdEjkC9c"),
+        token_transfer_to_fee_payer: Some(token_transfer_to_fee_payer),
+        ..Proto::SigningInput::default()
+    };
+
+    let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+    let output = signer.sign(CoinType::Solana, input);
+
+    assert_eq!(output.error, SigningError::OK);
+    // https://solscan.io/tx/3z7beuRPcr6WmTRvCDNgSNXBaEUTAy8EYHN93eUiLXoFoj2VbWuPbvf7nQoZxTHbG6ChQuTJDqwaQnUzK4WxYaQA
+    assert_eq!(output.encoded, "gnSfLvpTeWGFvEKGDNAwQpQYczANiAHcpj4ghRgKsJfTXJjqaGYnNG2Ay2JwR5XdRvdkeLjHdht7VctoJkxDcYLRNjWmFcb3khwZqV4oRcU3HCxqnjGbiFmBCTjsupUt4ZzsJs8DS9WGHPgQGfRVQdmq1Zv6Kd4KDR88aT3uLmdNsu1XP5Es5SFAqByGnwAnkthDfNvcmpW9iAsZdf4v7gTsgFZV14ZfsNh66TGzVJLepz689D4jKb19AyvPwBPYYsvpRLxeEaa3zJvsdBBoVkWMZzC2Y8oqxoPXCRXnxzKX9gJSew1P2bgZDN3j3BvFQ19zTYsdugGtRetV94yQgx5xh8Vk9Asbj3YCmEZpFMZborqeanvgK2mWs2rQmbanMY6Fi6FB1xN24YN2B38pK2g3DCYp6nNh1ueacrDakbyrRFCpyKo26yqrkqnbbKZ9roAgvrvm5zhju2GhWU5t5cPc4ADfZbfRWaV2ojETv1a9W838MB7h4N5a97kgkdnuuR5A4fJr5K4jizC2rNeLciDoZQuzoNE3TpnYqxpnJPQWQQB1vGHqdXTTiDc47i7kLm");
+}
+
+#[test]
+fn test_solana_sign_sponsored_transfer() {
+    const SOL_AMOUNT: u64 = 200_000;
+    const TOKEN_AMOUNT: u64 = 10_000;
+    const PRIVATE_KEY: &str = "7537978967203bdca1bcde4caa811c2771b36043a303824110cf240b10d9fde8";
+    const RECENT_BLOCKHASH: &str = "BTuHSa3pK17vmLR8NFGsn8uJdsYFvQXi5YhrNZKA5ggP";
+
+    let create_transfer_token = Proto::TokenTransfer {
+        token_mint_address: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB".into(),
+        recipient_token_address: "DwvTHUygHJ2xdHBHT1HgvHaJfqHkPbS5omrGEEGpLHDc".into(),
+        sender_token_address: "DK8JGfS6Acsjh7KCdT7rEZ4ECNXztNmbJMs1mgjdZCXE".into(),
+        amount: TOKEN_AMOUNT,
+        decimals: 6,
+        ..Proto::TokenTransfer::default()
+    };
+
+    let transfer_to_fee_payer = Proto::Transfer {
+        recipient: "EkBtoCtDihccznHSF3P64kvcTt5xNxQ2jxYMjPXVH3DX".into(),
+        value: SOL_AMOUNT,
+        ..Proto::Transfer::default()
+    };
+
+    let input = Proto::SigningInput {
+        private_key: PRIVATE_KEY.decode_hex().unwrap().into(),
+        recent_blockhash: RECENT_BLOCKHASH.into(),
+        transaction_type: TransactionType::token_transfer_transaction(create_transfer_token),
+        transfer_to_fee_payer: Some(transfer_to_fee_payer),
+        tx_encoding: Proto::Encoding::Base64,
+        ..Proto::SigningInput::default()
+    };
+
+    let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+    let output = signer.sign(CoinType::Solana, input);
+
+    assert_eq!(output.error, SigningError::OK);
+    // https://solscan.io/tx/52s8gt34WfZyJv1cDdadwA3V9PeRwazNqhVKDJ43F9JyxTE7ncqMSmqYAi1u4TsG2AyXNPbswG7krBHqWAhstCtL
+    assert_eq!(output.encoded, "Acms/WrZj/mOpUTTBFHLtBFKrMSAJPBBkD8qYK+oqgE0gFT5aoEfw5dlJZZl1edVde325gi0qVPai7ddgoP2WQUBAAMHgKRCBGe2W59ezw1CyHDoV4KZVuJFTtmsN0F25EL3I8228PMELJSiAl2nvEzyY4v/LfSQnxkFNlH4pjU2F3nMpcBeC+e4AaQzF6GCh63HW7KnhG+YuIbF1AvkM6nwOXMjzDg4vU3/xSfZJTqguxQVNsgitkm5dHCm6V6l4NCCDp7OAQ5gr+2yJxe9YxkvVBRaP5ZaM7uC0scCnrLOHiCCZAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACbeRZf0sbtT6rwdYyf6Z9h66lKwNsb48euTgiPa0h+WAIFBAEEAgAKDBAnAAAAAAAABgYCAAMMAgAAAEANAwAAAAAA");
+}
+
+const CORE_ASSET: &str = "DdC5i5AFrHCvcaEUEcCktFBiytHoGbMgUQ7JBwfRGihL";
+const CORE_COLLECTION: &str = "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac";
+// Throwaway keys, they hold no funds after the Core asset transfers below.
+const CORE_OWNER_1_KEY: &str = "cb90b1e7b2c559088c5ff6acbbb588ae392e221492046113a62eac0ab254cdf8";
+const CORE_OWNER_1: &str = "HRqBqsfppNgzcb5EfCKoFWXXz9Y5tru9ZMg1R1WtJCcw";
+const CORE_OWNER_2_KEY: &str = "fcce99cf0ccb96f689f01f54abc70c3ebf4a0007a0b40bea7b1c1ba8e690fcf1";
+const CORE_OWNER_2: &str = "ArgPLJSF7ujjPZgooHGpRcnFDmftpDSzvhLRNsH94zmo";
+
+#[test]
+fn test_solana_sign_transfer_core_asset() {
+    let transfer = Proto::TransferCoreAsset {
+        asset_address: CORE_ASSET.into(),
+        recipient_address: CORE_OWNER_2.into(),
+        collection_address: CORE_COLLECTION.into(),
+        ..Proto::TransferCoreAsset::default()
+    };
+    let input = Proto::SigningInput {
+        private_key: CORE_OWNER_1_KEY.decode_hex().unwrap().into(),
+        recent_blockhash: "4G8PGaBMdz3Sqi43W9xL1rQHqhorF1ZbVZoabVejs7uv".into(),
+        transaction_type: TransactionType::transfer_core_asset_transaction(transfer),
+        ..Proto::SigningInput::default()
+    };
+
+    let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+    let output = signer.sign(CoinType::Solana, input);
+
+    assert_eq!(output.error, SigningError::OK);
+    // Successfully broadcasted tx - https://solscan.io/tx/3DxmEtgGHpY8mm1QfzgRzBLL4TLQ1Q96mcYE2LdKG6gZuyWQQjnDCAXFqrhKvGvmEQriZuLpZWHsAkXcLJRSAiMC
+    assert_eq!(output.encoded, "hq79tP91qTbzV6Qbe7FKZ8ru8wba2gVEN48LBaARqTLZGVZMja8xj9S8v7gKuUpQk6EgaWTk3t8znG9Z7qKvWdNujkJjUbtVmffnkyMi8GdjhgTRc4i1wSytyZpgJaUD8vhCRAJEmcZBzrq4kTCi3iJT776jYuAgB1u3KPC3pPzEpk8ktpz8ocSkKo1A9oXiU6hkhgs8bj8FbCEoLbvAmg67Ut7GoyK8kb9gAYD8SZYNKPN39oerw5EaP3md3DBDGDJ1aLaHPsUwtbG66PyoLYnCWGbgbcRW2WPTBqDc8RdJWUR28VdAj7wTEJ7jSeBaHLiFtYexNCPon8omyVV5KU5eqwHMGNCWMLkWjd6RrwB1p92M42E1M");
+}
+
+#[test]
+fn test_solana_sign_transfer_core_asset_with_external_fee_payer() {
+    let transfer = Proto::TransferCoreAsset {
+        asset_address: CORE_ASSET.into(),
+        recipient_address: CORE_OWNER_1.into(),
+        collection_address: CORE_COLLECTION.into(),
+        ..Proto::TransferCoreAsset::default()
+    };
+    // The asset owner signs, another account pays the fee.
+    let input = Proto::SigningInput {
+        private_key: CORE_OWNER_2_KEY.decode_hex().unwrap().into(),
+        fee_payer_private_key: CORE_OWNER_1_KEY.decode_hex().unwrap().into(),
+        recent_blockhash: "4oAHcxtSmNHddwHPT8dvRyfLRmuE2gUoVYsPStTD2Dyy".into(),
+        transaction_type: TransactionType::transfer_core_asset_transaction(transfer),
+        ..Proto::SigningInput::default()
+    };
+
+    let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+    let output = signer.sign(CoinType::Solana, input);
+
+    assert_eq!(output.error, SigningError::OK);
+    // Successfully broadcasted tx - https://solscan.io/tx/2uQ79PnqUQNMd8okN2qLnxr5AE6MLER7eA4LHDYhJ3WwJg6zJGhGBPZDQLzY1oEgyGvM4J3jQSUeawE3e5eEPgp8
+    assert_eq!(output.encoded, "6xZ26VwD4b46ZTqDTGQLbmQwtVmh3xzqUhJq2f6hEJ1jmc2ZkbD3hafuZxsiKLXyM6NbPGsjWwCW7n6adHh46XYcJ6EQZFzHbzkovQGvyccZZoJ2VgnWM1PKZqSXNVG7kbPu8JecZY6fhwDcSNdVjUE64Lmkr1EcikKNgNFTUUz4YhBJ3QQy7MVX1N3KxAfsnHQsthc1ruybsMiHuZ23teogeEFu7MDBQSuS927yEGZa4hwKJ7fSvB4aP5AxgS2TtT3LtNvwJWnwc6gwVT95LXbXEadrxHYpC7DNz4rjeV2PRxmS1vmK2VTGtUpHfPxqPvsixtuCakoHALKujYwabR51gvQZAxtzzLmzsu8VQgt2h123HZH2ovoBRFHrYv1rUs617SgmXpdhv7T1i554zHyqWcfV8hcw5ebAi83StbdxrfRhCj3jSLvvv47BQd6EDBnQgiapemfBM");
+}
+
+#[test]
+fn test_solana_sign_transfer_core_asset_invalid_address() {
+    let valid = Proto::TransferCoreAsset {
+        asset_address: CORE_ASSET.into(),
+        recipient_address: CORE_OWNER_2.into(),
+        collection_address: CORE_COLLECTION.into(),
+        ..Proto::TransferCoreAsset::default()
+    };
+    let invalid_transfers = [
+        Proto::TransferCoreAsset {
+            asset_address: "invalid".into(),
+            ..valid.clone()
+        },
+        Proto::TransferCoreAsset {
+            recipient_address: "invalid".into(),
+            ..valid.clone()
+        },
+        Proto::TransferCoreAsset {
+            collection_address: "invalid".into(),
+            ..valid.clone()
+        },
+    ];
+
+    for transfer in invalid_transfers {
+        let input = Proto::SigningInput {
+            private_key: CORE_OWNER_1_KEY.decode_hex().unwrap().into(),
+            recent_blockhash: "4G8PGaBMdz3Sqi43W9xL1rQHqhorF1ZbVZoabVejs7uv".into(),
+            transaction_type: TransactionType::transfer_core_asset_transaction(transfer),
+            ..Proto::SigningInput::default()
+        };
+
+        let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+        let output = signer.sign(CoinType::Solana, input);
+
+        assert_eq!(output.error, SigningError::Error_invalid_address);
+    }
 }

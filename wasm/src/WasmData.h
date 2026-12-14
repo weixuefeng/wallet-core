@@ -14,7 +14,8 @@ namespace TW::Wasm {
 
 auto DataToVal(Data data) -> emscripten::val;
 
-/// Converts a TWData * to Uint8Array and deletes it, or returns null for a null pointer.
+/// Converts a TWData * to Uint8Array, deleting the TWData * when done.
+/// A null TWData * (returned by `_Nullable` functions on failure) yields JS null.
 auto TWDataToVal(TWData *_Nullable data) -> emscripten::val;
 
 } // namespace TW::Wasm

@@ -65,6 +65,26 @@ namespace TW::LiquidStaking::tests {
         ASSERT_EQ(ls_output.status().code(), Proto::ERROR_SMART_CONTRACT_ADDRESS_NOT_SET);
     }
 
+    TEST(LiquidStaking, EvmSmartContractAddressInvalid) {
+        Proto::Input input;
+        input.set_smart_contract_address("0xfd225c9e6601c9d38d8f98d8731bf59efcf8c0");
+        Proto::Stake stake;
+        Proto::Asset asset;
+        asset.set_staking_token(Proto::ETH);
+        *stake.mutable_asset() = asset;
+        stake.set_amount("1000000000000000");
+        *input.mutable_stake() = stake;
+
+        for (const auto& [blockchain, protocol] : {std::pair{Proto::POLYGON, Proto::Strader}, std::pair{Proto::ETHEREUM, Proto::Lido}}) {
+            input.set_blockchain(blockchain);
+            input.set_protocol(protocol);
+            auto ls_output = build(input);
+            EXPECT_EQ(ls_output.status().code(), Proto::ERROR_INVALID_SMART_CONTRACT_ADDRESS);
+            EXPECT_EQ(ls_output.status().message(), "Invalid smart contract address: 0xfd225c9e6601c9d38d8f98d8731bf59efcf8c0");
+            EXPECT_FALSE(ls_output.has_ethereum());
+        }
+    }
+
     TEST(LiquidStaking, PolygonStraderStakeInvalidBlockchain) {
         Proto::Input input;
         input.set_blockchain(Proto::Blockchain::STRIDE);
@@ -767,5 +787,18 @@ namespace TW::LiquidStaking::tests {
             EXPECT_EQ(hex(output.encoded()), "02f89701808459682f008519634613d48301c96594ae7ab96520de3a18e5e111b5eaab095312d7fe8487038d7ea4c68000a4a1903eab0000000000000000000000000000000000000000000000000000000000000000c001a0daace8c05277cf7eaff3f03a4e1ba7edadab20407674d1b659f5c13f89a04087a0528b5d4499b67a50989b6397e530be23515532732b54d60c4a4d726e499e046a");
             // Successfully broadcasted https://etherscan.io/tx/0x4d509fd50f474a568419ade4df13b43943b5c8233e980d2217784c512941b3bd
         }
+    }
+
+    TEST(LiquidStaking, StraderBnbWithdrawError) {
+        Proto::Input input;
+        input.set_blockchain(Proto::BNB_BSC);
+        input.set_protocol(Proto::Strader);
+        input.set_smart_contract_address("0x7276241a669489e4bbb76f63d2a43bfe63080f2f");
+        Proto::Withdraw withdraw;
+        withdraw.set_idx("3");
+        *input.mutable_withdraw() = withdraw;
+
+        auto output = build(input);
+        ASSERT_EQ(output.status().code(), Proto::ERROR_OPERATION_NOT_SUPPORTED_BY_PROTOCOL);
     }
 }

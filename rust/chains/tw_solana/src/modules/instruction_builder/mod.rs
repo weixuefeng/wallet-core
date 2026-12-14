@@ -6,6 +6,7 @@ use crate::address::SolanaAddress;
 use crate::instruction::Instruction;
 
 pub mod compute_budget_instruction;
+pub mod mpl_core_instruction;
 pub mod stake_instruction;
 pub mod system_instruction;
 pub mod token_instruction;
@@ -63,6 +64,13 @@ impl InstructionBuilder {
 
     pub fn add_instruction(&mut self, instruction: Instruction) -> &mut Self {
         self.instructions.push(instruction);
+        self
+    }
+
+    pub fn maybe_add_instruction(&mut self, instruction: Option<Instruction>) -> &mut Self {
+        if let Some(instruction) = instruction {
+            self.instructions.push(instruction);
+        }
         self
     }
 

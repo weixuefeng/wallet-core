@@ -7,6 +7,7 @@ use tw_hash::H256;
 
 pub mod eip191;
 pub mod eip712;
+pub mod eip7702_authorization;
 pub mod signature;
 
 pub type EthMessageBoxed = Box<dyn EthMessage>;
@@ -42,6 +43,12 @@ pub trait EthMessage {
         Box::new(self)
     }
 
-    /// Returns hash of the message.
+    /// Returns hash of the message. Use it to verify a signature.
     fn hash(&self) -> MessageSigningResult<H256>;
+
+    /// Returns the hash to sign. Same as [`EthMessage::hash`], unless the message refuses input
+    /// that is fine to verify but unsafe to sign.
+    fn signing_hash(&self) -> MessageSigningResult<H256> {
+        self.hash()
+    }
 }

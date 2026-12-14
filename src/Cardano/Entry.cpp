@@ -26,11 +26,11 @@ Data Entry::addressToData([[maybe_unused]] TWCoinType coin, const std::string& a
 }
 
 void Entry::sign([[maybe_unused]] TWCoinType coin, const TW::Data& dataIn, TW::Data& dataOut) const {
-    signTemplate<Signer, Proto::SigningInput>(dataIn, dataOut);
+    signTemplate<Signer, Proto::SigningInput, Proto::SigningOutput>(dataIn, dataOut);
 }
 
 void Entry::plan([[maybe_unused]] TWCoinType coin, const Data& dataIn, Data& dataOut) const {
-    planTemplate<Signer, Proto::SigningInput>(dataIn, dataOut);
+    planTemplate<Signer, Proto::SigningInput, Proto::TransactionPlan>(dataIn, dataOut);
 }
 
 TW::Data Entry::preImageHashes([[maybe_unused]] TWCoinType coin, const Data& txInputData) const {
@@ -54,9 +54,14 @@ void Entry::compile([[maybe_unused]] TWCoinType coin, const Data& txInputData, c
     dataOut = txCompilerSingleTemplate<Proto::SigningInput, Proto::SigningOutput>(
         txInputData, signatures, publicKeys,
         [](const auto& input, auto& output, const auto& signature, const auto& publicKey) {
-            auto encoded = Signer::encodeTransactionWithSig(input, publicKey, signature);
+            Data encoded;
+            const auto err = Signer::encodeTransactionWithSig(encoded, input, publicKey, signature);
+            if (err != Common::Proto::OK) {
+                output.set_error(err);
+                output.set_error_message(Common::Proto::SigningError_Name(err));
+                return;
+            }
             output.set_encoded(encoded.data(), encoded.size());
-            return;
         });
 }
 

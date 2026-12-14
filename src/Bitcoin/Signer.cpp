@@ -14,7 +14,7 @@
 
 namespace TW::Bitcoin {
 
-Proto::TransactionPlan Signer::plan(const Proto::SigningInput& input) noexcept {
+Proto::TransactionPlan Signer::plan(const Proto::SigningInput& input) {
     if (input.has_signing_v2()) {
         return planAsV2(input);
     }
@@ -22,7 +22,7 @@ Proto::TransactionPlan Signer::plan(const Proto::SigningInput& input) noexcept {
     return plan.proto();
 }
 
-Proto::SigningOutput Signer::sign(const Proto::SigningInput& input, std::optional<SignaturePubkeyList> optionalExternalSigs) noexcept {
+Proto::SigningOutput Signer::sign(const Proto::SigningInput& input, std::optional<SignaturePubkeyList> optionalExternalSigs) {
     if (input.has_signing_v2()) {
         return signAsV2(input);
     }
@@ -51,7 +51,7 @@ Proto::SigningOutput Signer::sign(const Proto::SigningInput& input, std::optiona
     return output;
 }
 
-Proto::PreSigningOutput Signer::preImageHashes(const Proto::SigningInput& input) noexcept {
+Proto::PreSigningOutput Signer::preImageHashes(const Proto::SigningInput& input) {
     if (input.has_signing_v2()) {
         return preImageHashesAsV2(input);
     }
@@ -76,7 +76,7 @@ Proto::PreSigningOutput Signer::preImageHashes(const Proto::SigningInput& input)
 
 Proto::SigningOutput Signer::compile(const Proto::SigningInput& input,
                                      const std::vector<Data>& signatures,
-                                     const std::vector<PublicKey>& publicKeys) noexcept {
+                                     const std::vector<PublicKey>& publicKeys) {
     if (input.has_signing_v2()) {
         return compileAsV2(input, signatures, publicKeys);
     }
@@ -134,6 +134,26 @@ Proto::SigningOutput Signer::signAsV2(const Proto::SigningInput& input) noexcept
     // Set `Bitcoin.Proto.SigningOutput.signing_result_v2`. Remain other fields default.
     Proto::SigningOutput output;
     *output.mutable_signing_result_v2() = signingOutputV2;
+    return output;
+}
+
+std::optional<BitcoinV2::Proto::SigningOutput> Signer::signAsV2WithPrivateKey(TWCoinType coin, const Data& dataIn, const PrivateKey& privateKey) {
+    Proto::SigningInput input;
+    if (!input.ParseFromArray(dataIn.data(), static_cast<int>(dataIn.size())) || !input.has_signing_v2() ||
+        input.coin_type() != static_cast<uint32_t>(coin) || input.private_key_size() != 0) {
+        return std::nullopt;
+    }
+    const Rust::TWDataWrapper signingV2 = data(input.signing_v2().SerializeAsString());
+    const Rust::TWDataWrapper key = privateKey.bytes;
+    const Rust::TWDataWrapper outputV2 = Rust::tw_any_signer_sign_with_private_key(signingV2.get(), static_cast<uint32_t>(coin), key.get());
+    if (outputV2.ptr == nullptr) {
+        return std::nullopt;
+    }
+    const auto outputV2Data = outputV2.toDataOrDefault();
+    BitcoinV2::Proto::SigningOutput output;
+    if (!output.ParseFromArray(outputV2Data.data(), static_cast<int>(outputV2Data.size()))) {
+        return std::nullopt;
+    }
     return output;
 }
 

@@ -6,6 +6,7 @@
 #include "Address.h"
 #include "Serialization.h"
 #include "Signer.h"
+#include "memory/memzero_wrapper.h"
 #include "../proto/TransactionCompiler.pb.h"
 
 using namespace std;
@@ -22,7 +23,26 @@ std::string Entry::deriveAddress([[maybe_unused]] TWCoinType coin, const PublicK
 }
 
 void Entry::sign([[maybe_unused]] TWCoinType coin, const TW::Data& dataIn, TW::Data& dataOut) const {
-    signTemplate<Signer, Proto::SigningInput>(dataIn, dataOut);
+    signTemplate<Signer, Proto::SigningInput, Proto::SigningOutput>(dataIn, dataOut);
+}
+
+void Entry::signWithPrivateKey([[maybe_unused]] TWCoinType coin, const Data& dataIn, const PrivateKey& privateKey, Data& dataOut) const {
+    Proto::SigningInput input;
+    if (!input.ParseFromArray(dataIn.data(), static_cast<int>(dataIn.size())) || !input.private_key().empty()) {
+        return;
+    }
+    input.set_private_key(privateKey.bytes.data(), privateKey.bytes.size());
+    auto& key = *input.mutable_private_key();
+    Proto::SigningOutput output;
+    try {
+        output = Signer::sign(input);
+    } catch (...) { // NOSONAR(cpp:S2738): any failure must still wipe the injected key
+        // Wipe the injected key on every path, then report no output.
+        memzero(key.data(), key.size());
+        return;
+    }
+    memzero(key.data(), key.size());
+    dataOut = data(output.SerializeAsString());
 }
 
 Data Entry::preImageHashes([[maybe_unused]] TWCoinType coin, const Data& txInputData) const {
@@ -30,10 +50,7 @@ Data Entry::preImageHashes([[maybe_unused]] TWCoinType coin, const Data& txInput
     return txCompilerTemplate<Proto::SigningInput, TxCompiler::Proto::PreSigningOutput>(
         txInputData, [](const auto& input, auto& output) {
             const auto signer = Signer(input);
-            auto preImage = signer.signaturePreimage();
-            auto preImageHash = Hash::sha256(preImage);
-            output.set_data_hash(preImageHash.data(), preImageHash.size());
-            output.set_data(preImage.data(), preImage.size());
+            output = signer.signaturePreimage();
         });
 }
 

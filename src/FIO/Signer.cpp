@@ -21,12 +21,17 @@ namespace TW::FIO {
 
 using namespace std;
 
-Proto::SigningOutput Signer::sign(const Proto::SigningInput& input) noexcept {
+Proto::SigningOutput Signer::sign(const Proto::SigningInput& input) {
     FIO::Proto::SigningOutput output;
     try {
         const string actionName = TransactionBuilder::actionName(input);
-        const string json = TransactionBuilder::sign(input);
-        output.set_json(json);
+        const auto signResult = TransactionBuilder::sign(input);
+        if (!signResult) {
+            output.set_error(signResult.error());
+            output.set_error_message(Common::Proto::SigningError_Name(signResult.error()));
+            return output;
+        }
+        output.set_json(signResult.payload());
         output.set_action_name(actionName);
     } catch(const std::exception& e) {
         output.set_error(Common::Proto::Error_internal);
@@ -34,7 +39,7 @@ Proto::SigningOutput Signer::sign(const Proto::SigningInput& input) noexcept {
     return output;
 }
 
-Proto::SigningOutput Signer::compile(const Proto::SigningInput& input, const Data& signature) noexcept {
+Proto::SigningOutput Signer::compile(const Proto::SigningInput& input, const Data& signature) {
     FIO::Proto::SigningOutput output;
     output = TransactionBuilder::buildSigningOutput(input, signature);
     return output;

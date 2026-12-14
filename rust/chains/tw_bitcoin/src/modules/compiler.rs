@@ -4,7 +4,7 @@
 
 use crate::context::BitcoinSigningContext;
 use crate::modules::protobuf_builder::ProtobufBuilder;
-use crate::modules::psbt_request::{PsbtRequest, PsbtRequestBuilder};
+use crate::modules::psbt_request::{PsbtRequest, PsbtRequestHandler};
 use crate::modules::signing_request::SigningRequestBuilder;
 use std::borrow::Cow;
 use std::marker::PhantomData;
@@ -53,7 +53,7 @@ impl<Context: BitcoinSigningContext> BitcoinCompiler<Context> {
                 TxPlanner::plan(request)?.unsigned_tx
             },
             TransactionType::psbt(ref psbt) => {
-                Context::PsbtRequestBuilder::build(&input, psbt)?.unsigned_tx
+                Context::PsbtRequestHandler::parse_request(coin, &input, psbt)?.unsigned_tx
             },
             TransactionType::None => {
                 return SigningError::err(SigningErrorType::Error_invalid_params)
@@ -132,12 +132,13 @@ impl<Context: BitcoinSigningContext> BitcoinCompiler<Context> {
     }
 
     fn compile_psbt(
-        _coin: &dyn CoinContext,
+        coin: &dyn CoinContext,
         input: &Proto::SigningInput,
         psbt: &Proto::Psbt,
         signatures: Vec<SignatureBytes>,
     ) -> SigningResult<Proto::SigningOutput<'static>> {
-        let PsbtRequest { unsigned_tx, .. } = Context::PsbtRequestBuilder::build(input, psbt)?;
+        let PsbtRequest { unsigned_tx, .. } =
+            Context::PsbtRequestHandler::parse_request(coin, input, psbt)?;
         let fee = unsigned_tx.fee()?;
 
         SighashVerifier::verify_signatures(&unsigned_tx, &signatures)?;

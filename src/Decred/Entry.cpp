@@ -6,6 +6,7 @@
 
 #include "Address.h"
 #include "Signer.h"
+#include "../Bitcoin/Signer.h"
 
 namespace TW::Decred {
 
@@ -23,11 +24,15 @@ Data Entry::addressToData([[maybe_unused]] TWCoinType coin, const std::string& a
 }
 
 void Entry::sign([[maybe_unused]] TWCoinType coin, const TW::Data& dataIn, TW::Data& dataOut) const {
-    signTemplate<Signer, Bitcoin::Proto::SigningInput>(dataIn, dataOut);
+    signTemplate<Signer, Bitcoin::Proto::SigningInput, Bitcoin::Proto::SigningOutput>(dataIn, dataOut);
+}
+
+void Entry::signWithPrivateKey(TWCoinType coin, const Data& dataIn, const PrivateKey& privateKey, Data& dataOut) const {
+    Bitcoin::Signer::signWithPrivateKey<Proto::SigningOutput>(coin, dataIn, privateKey, dataOut);
 }
 
 void Entry::plan([[maybe_unused]] TWCoinType coin, const TW::Data& dataIn, TW::Data& dataOut) const {
-    planTemplate<Signer, Bitcoin::Proto::SigningInput>(dataIn, dataOut);
+    planTemplate<Signer, Bitcoin::Proto::SigningInput, Bitcoin::Proto::TransactionPlan>(dataIn, dataOut);
 }
 
 TW::Data Entry::preImageHashes([[maybe_unused]] TWCoinType coin, const Data& txInputData) const {

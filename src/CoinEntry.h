@@ -55,6 +55,14 @@ public:
     // Signing
     virtual void sign(TWCoinType coin, const Data& dataIn, Data& dataOut) const = 0;
     virtual bool supportsJSONSigning() const { return false; }
+    /// Whether `signWithPrivateKey` is implemented for this coin.
+    virtual bool supportsSigningWithPrivateKey() const { return false; }
+    /// Signs `dataIn`, a SigningInput that carries no private key, with `privateKey` as its only key.
+    /// Leaves `dataOut` empty if the input does not parse or already carries a private key; otherwise
+    /// `dataOut` is the SigningOutput, as `sign` returns it.
+    virtual void signWithPrivateKey([[maybe_unused]] TWCoinType coin, [[maybe_unused]] const Data& dataIn, [[maybe_unused]] const PrivateKey& privateKey, [[maybe_unused]] Data& dataOut) const {
+        // Not supported unless a coin overrides it (see `supportsSigningWithPrivateKey`).
+    }
     // It is optional, Signing JSON input with private key
     virtual std::string signJSON([[maybe_unused]] TWCoinType coin, [[maybe_unused]] const std::string& json, [[maybe_unused]] const Data& key) const { return ""; }
     // Planning, for UTXO chains, in preparation for signing
@@ -68,26 +76,42 @@ public:
     virtual Data preImageHashes([[maybe_unused]] TWCoinType coin, [[maybe_unused]] const Data& txInputData) const { return {}; }
     // Optional method for compiling a transaction with externally-supplied signatures & pubkeys.
     virtual void compile([[maybe_unused]] TWCoinType coin, [[maybe_unused]] const Data& txInputData, [[maybe_unused]] const std::vector<Data>& signatures, [[maybe_unused]] const std::vector<PublicKey>& publicKeys, [[maybe_unused]] Data& dataOut) const {}
+    // Optional method for decoding a private key. Could throw an exception if the encoded private key is invalid.
+    virtual PrivateKey decodePrivateKey([[maybe_unused]] TWCoinType coin, const std::string& privateKey) const;
 };
 
 // In each coin's Entry.cpp the specific types of the coin are used, this template enforces the Signer implement:
-// static Proto::SigningOutput sign(const Proto::SigningInput& input) noexcept;
+// static Proto::SigningOutput sign(const Proto::SigningInput& input);
 // Note: use output parameter to avoid unneeded copies
-template <typename Signer, typename Input>
+template <typename Signer, typename Input, typename Output>
 void signTemplate(const Data& dataIn, Data& dataOut) {
     auto input = Input();
     input.ParseFromArray(dataIn.data(), (int)dataIn.size());
-    auto serializedOut = Signer::sign(input).SerializeAsString();
-    dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    try {
+        const auto serializedOut = Signer::sign(input).SerializeAsString();
+        dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    } catch (...) {
+        Output output;
+        output.set_error(Common::Proto::Error_invalid_params);
+        const auto serializedOut = output.SerializeAsString();
+        dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    }
 }
 
 // Note: use output parameter to avoid unneeded copies
-template <typename Planner, typename Input>
+template <typename Planner, typename Input, typename Output>
 void planTemplate(const Data& dataIn, Data& dataOut) {
     auto input = Input();
     input.ParseFromArray(dataIn.data(), (int)dataIn.size());
-    auto serializedOut = Planner::plan(input).SerializeAsString();
-    dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    try {
+        auto serializedOut = Planner::plan(input).SerializeAsString();
+        dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    } catch (...) {
+        Output output;
+        output.set_error(Common::Proto::Error_invalid_params);
+        auto serializedOut = output.SerializeAsString();
+        dataOut.insert(dataOut.end(), serializedOut.begin(), serializedOut.end());
+    }
 }
 
 // This template will be used for preImageHashes and compile in each coin's Entry.cpp.

@@ -4,8 +4,7 @@
 
 use crate::context::BitcoinSigningContext;
 use crate::modules::protobuf_builder::ProtobufBuilder;
-use crate::modules::psbt::update_psbt_signed;
-use crate::modules::psbt_request::{PsbtRequest, PsbtRequestBuilder};
+use crate::modules::psbt_request::{PsbtRequest, PsbtRequestHandler};
 use crate::modules::signing_request::SigningRequestBuilder;
 use std::borrow::Cow;
 use std::marker::PhantomData;
@@ -22,6 +21,20 @@ use tw_utxo::modules::utxo_selector::SelectResult;
 use tw_utxo::signing_mode::SigningMethod;
 use tw_utxo::transaction::transaction_interface::TransactionInterface;
 use tw_utxo::transaction::unsigned_transaction::UnsignedTransaction;
+
+/// Sets `private_key` as the only key that signs `input` (every input and the change output then
+/// use that key's address). Fails if `input` already carries private keys.
+pub fn set_private_key<'a>(
+    input: &mut Proto::SigningInput<'a>,
+    private_key: &'a [u8],
+) -> SigningResult<()> {
+    if !input.private_keys.is_empty() {
+        return SigningError::err(SigningErrorType::Error_invalid_params)
+            .context("private_keys must be empty");
+    }
+    input.private_keys.push(Cow::Borrowed(private_key));
+    Ok(())
+}
 
 pub struct BitcoinSigner<Context: BitcoinSigningContext> {
     _phantom: PhantomData<Context>,
@@ -81,7 +94,7 @@ impl<Context: BitcoinSigningContext> BitcoinSigner<Context> {
     }
 
     pub fn sign_psbt(
-        _coin: &dyn CoinContext,
+        coin: &dyn CoinContext,
         input: &Proto::SigningInput,
         psbt_input: &Proto::Psbt,
     ) -> SigningResult<Proto::SigningOutput<'static>> {
@@ -89,7 +102,7 @@ impl<Context: BitcoinSigningContext> BitcoinSigner<Context> {
             mut psbt,
             unsigned_tx,
             ..
-        } = Context::PsbtRequestBuilder::build(input, psbt_input)?;
+        } = Context::PsbtRequestHandler::parse_request(coin, input, psbt_input)?;
 
         let fee = unsigned_tx.fee()?;
 
@@ -102,7 +115,7 @@ impl<Context: BitcoinSigningContext> BitcoinSigner<Context> {
         let signed_tx =
             TxSigner::sign_tx(unsigned_tx, &keys_manager).context("Error signing transaction")?;
 
-        update_psbt_signed(&mut psbt, &signed_tx);
+        Context::PsbtRequestHandler::update_signed(&mut psbt, &signed_tx)?;
 
         Ok(Proto::SigningOutput {
             transaction: Context::ProtobufBuilder::tx_to_proto(&signed_tx),
@@ -113,7 +126,7 @@ impl<Context: BitcoinSigningContext> BitcoinSigner<Context> {
             fee,
             weight: signed_tx.weight() as u64,
             psbt: Some(Proto::Psbt {
-                psbt: Cow::from(psbt.serialize()),
+                psbt: Cow::from(Context::PsbtRequestHandler::serialize_psbt(&psbt)?),
             }),
             ..Proto::SigningOutput::default()
         })

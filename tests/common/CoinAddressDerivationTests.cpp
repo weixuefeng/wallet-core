@@ -91,6 +91,13 @@ TEST(Coin, DeriveAddress) {
         case TWCoinTypeBounceBit:
         case TWCoinTypeZkLinkNova:
         case TWCoinTypeSonic:
+        case TWCoinTypePlasma:
+        case TWCoinTypeMonad:
+        case TWCoinTypeMegaETH:
+        case TWCoinTypeSeiEVM:
+        case TWCoinTypeHyperEVM:
+        case TWCoinTypeRobinhoodChain:
+        case TWCoinTypeArc:
             // end_of_evm_address_derivation_tests_marker_do_not_modify
             EXPECT_EQ(address, "0x9d8A62f656a8d1615C1294fd71e9CFb3E4855A4F");
             break;
@@ -409,7 +416,9 @@ TEST(Coin, DeriveAddress) {
             EXPECT_EQ(address, "pc1rehvlc6tfn79z0zjqqaj8zas5j5h9c2fe59a4ff");
             break;
         case TWCoinTypeNewChain:
-            EXPECT_EQ(address, "__TODO__");
+            EXPECT_EQ(address, "NEW182DPKdYqBcAQ4Ueb8h8uTbPmx44KzuNCVev");
+        case TWCoinTypePolymesh:
+            EXPECT_EQ(address, "2HqjMm2goapWvXQBqjjEdVaTZsUmunWwEq1TSToDR1pDzQ1F");
             break;
             // end_of_coin_address_derivation_tests_marker_do_not_modify
             // no default branch here, intentionally, to better notice any missing coins

@@ -115,10 +115,16 @@ class TezosTests: XCTestCase {
     public func testMessageSignerSignAndVerify() {
         let privateKey = PrivateKey(data: Data(hexString: "91b4fb8d7348db2e7de2693f58ce1cceb966fa960739adac1d9dba2cbaa0940a")!)!
         let msg = "05010000004254657a6f73205369676e6564204d6573736167653a207465737455726c20323032332d30322d30385431303a33363a31382e3435345a2048656c6c6f20576f726c64"
-        let signature = TezosMessageSigner.signMessage(privateKey: privateKey, message: msg)
+        let signature = TezosMessageSigner.signMessage(privateKey: privateKey, message: msg)!
         XCTAssertEqual(signature, "edsigu3se2fcEJUCm1aqxjzbHdf7Wsugr4mLaA9YM2UVZ9Yy5meGv87VqHN3mmDeRwApTj1JKDaYjqmLZifSFdWCqBoghqaowwJ")
         let pubKey = privateKey.getPublicKey(coinType: .tezos)
         XCTAssertTrue(TezosMessageSigner.verifyMessage(pubKey: pubKey, message: msg, signature: signature))
+    }
+
+    public func testMessageSignerInvalidPayload() {
+        let privateKey = PrivateKey(data: Data(hexString: "91b4fb8d7348db2e7de2693f58ce1cceb966fa960739adac1d9dba2cbaa0940a")!)!
+        XCTAssertNil(TezosMessageSigner.signMessage(privateKey: privateKey, message: "03deadbeef"))
+        XCTAssertNil(TezosMessageSigner.signMessage(privateKey: privateKey, message: "0x0x03deadbeef"))
     }
     
     public func testMessageSignerInputToPayload() {
@@ -176,7 +182,7 @@ class TezosTests: XCTestCase {
         }
 
         let output: TezosSigningOutput = AnySigner.sign(input: input, coin: .tezos)
-        let expected = "3756ef37b1be849e3114643f0aa5847cabf9a896d3bfe4dd51448de68e91da016b0081faa75f741ef614b0e35fcc8c90dfa3b0b95721f80992f001f44e810200311f002e899cdd9a52d96cb8be18ea2bbab867c505da2b44ce10906f511cff956c0081faa75f741ef614b0e35fcc8c90dfa3b0b95721f80993f001f44e810201000081faa75f741ef614b0e35fcc8c90dfa3b0b95721000217034271b815e5f0c0a881342838ce49d7b48cdf507c72b1568c69a10db70c98774cdad1a74df760763e25f760ff13afcbbf3a1f2c833a0beeb9576a579c05"
+        let expected = "3756ef37b1be849e3114643f0aa5847cabf9a896d3bfe4dd51448de68e91da016b0081faa75f741ef614b0e35fcc8c90dfa3b0b95721f80992f001f44e810200311f002e899cdd9a52d96cb8be18ea2bbab867c505da2b44ce10906f511cff95006c0081faa75f741ef614b0e35fcc8c90dfa3b0b95721f80993f001f44e810201000081faa75f741ef614b0e35fcc8c90dfa3b0b9572100ca20897ea1fd0251b3bb4f9acfe948f579f9fd4767a28e9a437f30a1193d8cc66d7b8084da70d480fd08873a47e39e4e6155879fe679f7dd2e4643be68c74205"
 
         XCTAssertEqual(output.encoded.hexString, expected)
     }

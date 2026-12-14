@@ -5,6 +5,7 @@
 use crate::ffi::c_byte_array_ref::CByteArrayRef;
 use crate::ffi::RawPtrTrait;
 use crate::Data;
+use zeroize::Zeroize;
 
 /// Defines a resizable block of data.
 ///
@@ -20,13 +21,13 @@ impl TWData {
     }
 
     /// Creates a `TWData` from a raw byte array.
-    pub unsafe fn from_raw_data(bytes: *const u8, size: usize) -> Option<TWData> {
-        CByteArrayRef::new(bytes, size).to_vec().map(TWData)
+    pub unsafe fn from_raw_data(bytes: *const u8, size: usize) -> TWData {
+        TWData(CByteArrayRef::new(bytes, size).to_vec())
     }
 
     /// Converts `TWData` into `Data` without additional allocation.
-    pub fn into_vec(self) -> Data {
-        self.0
+    pub fn into_vec(mut self) -> Data {
+        std::mem::take(&mut self.0)
     }
 
     /// Copies underlying data.
@@ -56,6 +57,14 @@ impl From<Data> for TWData {
     }
 }
 
+/// A `TWData` may hold a secret passed across the FFI (e.g. a private key or a signing input that
+/// carries one), so its bytes are wiped when it is dropped.
+impl Drop for TWData {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
 impl RawPtrTrait for TWData {}
 
 /// Creates a block of data from a byte array.
@@ -65,9 +74,7 @@ impl RawPtrTrait for TWData {}
 /// \return Non-null filled block of data.
 #[no_mangle]
 pub unsafe extern "C" fn tw_data_create_with_bytes(bytes: *const u8, size: usize) -> *mut TWData {
-    TWData::from_raw_data(bytes, size)
-        .map(|data| data.into_ptr())
-        .unwrap_or_else(std::ptr::null_mut)
+    TWData::from_raw_data(bytes, size).into_ptr()
 }
 
 /// Deletes a block of data created with a `TWDataCreate*` method.

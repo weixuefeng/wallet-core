@@ -174,7 +174,8 @@ struct SignedUserOperationSerde {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::abi::prebuild::erc4337::{Erc4337SimpleAccount, ExecuteArgs};
+    use crate::abi::prebuild::erc4337::Erc4337SimpleAccount;
+    use crate::abi::prebuild::ExecuteArgs;
 
     #[test]
     fn test_encode_user_operation() {
@@ -182,7 +183,7 @@ mod tests {
 
         let execute_args = ExecuteArgs {
             to: Address::from("0x61061fCAE11fD5461535e134EfF67A98CFFF44E9"),
-            value: U256::from(0x2_386f_26fc_10000u64),
+            value: U256::from(0x0023_86f2_6fc1_0000_u64),
             data: Vec::default(),
         };
         let payload = Erc4337SimpleAccount::encode_execute(execute_args).unwrap();

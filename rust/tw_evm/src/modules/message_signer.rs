@@ -6,6 +6,7 @@ use crate::message::eip191::Eip191Message;
 use crate::message::eip712::eip712_message::Eip712Message;
 use crate::message::signature::{MessageSignature, SignatureType};
 use crate::message::{to_signing, EthMessage, EthMessageBoxed};
+use crate::transaction::authorization_list::Authorization;
 use std::borrow::Cow;
 use std::str::FromStr;
 use tw_coin_entry::coin_context::CoinContext;
@@ -61,7 +62,7 @@ impl EthMessageSigner {
         input: Proto::MessageSigningInput<'_>,
     ) -> SigningResult<CompilerProto::PreSigningOutput<'static>> {
         let msg = Self::message_from_proto(input)?;
-        let hash = msg.hash().map_err(to_signing)?.to_vec();
+        let hash = msg.signing_hash().map_err(to_signing)?.to_vec();
         Ok(CompilerProto::PreSigningOutput {
             data: Cow::Owned(hash.clone()),
             data_hash: Cow::Owned(hash),
@@ -78,7 +79,7 @@ impl EthMessageSigner {
 
         let msg = Self::message_from_proto(input)?;
 
-        let hash_to_sign = msg.hash().map_err(to_signing)?;
+        let hash_to_sign = msg.signing_hash().map_err(to_signing)?;
         let secp_sign = private_key.sign(hash_to_sign)?;
         let prepared_sign = MessageSignature::prepared(secp_sign, signature_type)?;
 
@@ -123,13 +124,23 @@ impl EthMessageSigner {
                     .map_err(to_signing)?
                     .into_boxed()),
             },
+            Proto::MessageType::MessageType_eip7702_authorization => {
+                Ok(Authorization::from_str(&input.message)
+                    .map_err(|e| to_signing(e.into()))?
+                    .into_boxed())
+            },
         }
     }
 
     fn message_from_str(user_message: &str) -> SigningResult<EthMessageBoxed> {
         match Eip712Message::new(user_message) {
+            // Try to parse as an EIP712 message
             Ok(typed_data) => Ok(typed_data.into_boxed()),
-            Err(_) => Ok(Eip191Message::new(user_message).into_boxed()),
+            Err(_) => match Authorization::from_str(user_message) {
+                // Try to parse as an EIP7702 authorization tuple
+                Ok(authorization) => Ok(authorization.into_boxed()),
+                Err(_) => Ok(Eip191Message::new(user_message).into_boxed()),
+            },
         }
     }
 
@@ -138,7 +149,8 @@ impl EthMessageSigner {
         maybe_chain_id: Option<Proto::MaybeChainId>,
     ) -> SignatureType {
         match msg_type {
-            Proto::MessageType::MessageType_immutable_x => SignatureType::Standard,
+            Proto::MessageType::MessageType_immutable_x
+            | Proto::MessageType::MessageType_eip7702_authorization => SignatureType::Standard,
             Proto::MessageType::MessageType_legacy | Proto::MessageType::MessageType_typed => {
                 SignatureType::Legacy
             },

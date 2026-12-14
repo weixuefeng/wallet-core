@@ -7,7 +7,7 @@ use crate::sighash::SighashType;
 use crate::signing_mode::SigningMethod;
 use crate::spending_data::SpendingDataConstructor;
 use crate::transaction::transaction_parts::Amount;
-use tw_coin_entry::error::prelude::SigningResult;
+use tw_coin_entry::error::prelude::*;
 use tw_hash::hasher::Hasher;
 use tw_hash::H256;
 use tw_memory::Data;
@@ -24,7 +24,16 @@ pub mod unsigned_transaction;
 pub trait TransactionPreimage {
     /// Preimages a transaction for a specific UTXO signing.
     fn preimage_tx(&self, args: &UtxoPreimageArgs) -> SigningResult<H256>;
-    fn preimage_taproot_tx(&self, args: &UtxoTaprootPreimageArgs) -> SigningResult<H256>;
+
+    /// Preimages a transaction for all UTXOs, in the same order as `args`.
+    /// Override it to share intermediate hashes between inputs.
+    fn preimage_all(&self, args: &[UtxoPreimageArgs]) -> SigningResult<Vec<H256>> {
+        args.iter().map(|args| self.preimage_tx(args)).collect()
+    }
+}
+
+pub struct UtxoTaprootPreimageArgs {
+    pub leaf_hash_code_separator: Option<(H256, u32)>,
 }
 
 /// UTXO (unspent transaction output) preimage arguments.
@@ -35,16 +44,17 @@ pub struct UtxoPreimageArgs {
     pub script_pubkey: Script,
     pub amount: Amount,
     pub sighash_ty: SighashType,
-    pub leaf_hash_code_separator: Option<(H256, u32)>,
     pub tx_hasher: Hasher,
     /// Signing method needs to be used to sign the [`UtxoPreimageArgs::input_index`] index.
     pub signing_method: SigningMethod,
-}
-
-pub struct UtxoTaprootPreimageArgs {
-    pub args: UtxoPreimageArgs,
+    /// All UTXO amounts spending by this transaction.
+    /// Used in Taproot and Zcash v5 (ZIP-244) signing.
     pub spent_amounts: Vec<Amount>,
+    /// All UTXO scriptPubkey's spending by this transaction.
+    /// Used in Taproot and Zcash v5 (ZIP-244) signing.
     pub spent_script_pubkeys: Vec<Script>,
+    /// Taproot transaction pre-image extra arguments.
+    pub taproot_args: UtxoTaprootPreimageArgs,
 }
 
 /// UTXO signing arguments contain all info required to sign a UTXO (Unspent Transaction Output).

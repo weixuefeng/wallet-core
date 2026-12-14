@@ -8,6 +8,9 @@
 namespace TW::Rust {
 
 bool RustCoinEntry::validateAddress(TWCoinType coin, const std::string &address, const PrefixVariant &addressPrefix) const {
+    if (address.find('\0') != std::string::npos) {
+        return false;
+    }
     Rust::TWStringWrapper addressStr = address;
 
     if (std::holds_alternative<std::monostate>(addressPrefix)) {
@@ -23,6 +26,9 @@ bool RustCoinEntry::validateAddress(TWCoinType coin, const std::string &address,
 }
 
 std::string RustCoinEntry::normalizeAddress(TWCoinType coin, const std::string& address) const {
+    if (address.find('\0') != std::string::npos) {
+        return {};
+    }
     Rust::TWStringWrapper addressStr = address;
 
     // `CoinEntry::normalizeAddress` is used when a `TWAnyAddress` has been created already, therefore validated.
@@ -73,6 +79,9 @@ std::string RustCoinEntry::deriveAddress(TWCoinType coin, const PublicKey& publi
 }
 
 Data RustCoinEntry::addressToData(TWCoinType coin, const std::string& address) const {
+    if (address.find('\0') != std::string::npos) {
+        return {};
+    }
     Rust::TWStringWrapper addressStr = address;
 
     // `CoinEntry::normalizeAddress` is used when a `TWAnyAddress` has been created already, therefore validated.
@@ -89,6 +98,14 @@ Data RustCoinEntry::addressToData(TWCoinType coin, const std::string& address) c
 void RustCoinEntry::sign(TWCoinType coin, const Data& dataIn, Data& dataOut) const {
     Rust::TWDataWrapper input = Rust::tw_data_create_with_bytes(dataIn.data(), dataIn.size());
     Rust::TWDataWrapper output = Rust::tw_any_signer_sign(input.get(), static_cast<uint32_t>(coin));
+
+    dataOut = output.toDataOrDefault();
+}
+
+void RustCoinEntry::signWithPrivateKey(TWCoinType coin, const Data& dataIn, const PrivateKey& privateKey, Data& dataOut) const {
+    const Rust::TWDataWrapper input = dataIn;
+    const Rust::TWDataWrapper key = privateKey.bytes;
+    const Rust::TWDataWrapper output = Rust::tw_any_signer_sign_with_private_key(input.get(), static_cast<uint32_t>(coin), key.get());
 
     dataOut = output.toDataOrDefault();
 }

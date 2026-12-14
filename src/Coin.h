@@ -79,6 +79,9 @@ std::string deriveAddress(TWCoinType coin, const PrivateKey& privateKey, TWDeriv
 /// Derives the address for a particular coin from the public key, with given derivation and addressPrefix.
 std::string deriveAddress(TWCoinType coin, const PublicKey& publicKey, TWDerivation derivation = TWDerivationDefault, const PrefixVariant& addressPrefix = std::monostate());
 
+/// Decodes a private key for a particular coin.
+PrivateKey decodePrivateKey(TWCoinType coin, const std::string& privateKey);
+
 /// Returns the binary representation of a string address
 Data addressToData(TWCoinType coin, const std::string& address);
 
@@ -118,6 +121,13 @@ std::string anySignJSON(TWCoinType coinType, const std::string& json, const Data
 
 bool supportsJSONSigning(TWCoinType coinType);
 
+/// Whether `anyCoinSignWithPrivateKey` is supported for the coin.
+bool supportsSigningWithPrivateKey(TWCoinType coinType);
+
+/// Signs `dataIn`, a SigningInput that carries no private key, with `privateKey`. See
+/// `CoinEntry::signWithPrivateKey`.
+void anyCoinSignWithPrivateKey(TWCoinType coinType, const Data& dataIn, const PrivateKey& privateKey, Data& dataOut);
+
 void anyCoinPlan(TWCoinType coinType, const Data& dataIn, Data& dataOut);
 
 Data anyCoinPreImageHashes(TWCoinType coinType, const Data& txInputData);
@@ -137,6 +147,7 @@ struct Derivation {
 struct CoinInfo {
     const char* id;
     const char* name;
+    const char* nativeTokenName;
     TWBlockchain blockchain;
     TWPurpose purpose;
     TWCurve curve;
