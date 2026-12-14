@@ -35,7 +35,7 @@ static Data deriveScryptKey(const Data& password, const ScryptParameters& params
     Data key(keyLength);
     if (scrypt(passwordBytes, password.size(), params.salt.data(), params.salt.size(),
                params.n, params.r, params.p, key.data(), key.size()) != 0) {
-        throw DecryptionError::keyDerivationFailed;
+        throw DecryptionError::derivationFailed;
     }
     return key;
 }
@@ -200,16 +200,12 @@ ZeroizingData EncryptedPayload::decrypt(const Data& password) const {
     auto mac = Data();
 
     if (auto* scryptParams = std::get_if<ScryptParameters>(&params.kdfParams); scryptParams) {
-<<<<<<< HEAD
-        derivedKey = deriveScryptKey(password, *scryptParams, scryptParams->defaultDesiredKeyLength);
-=======
         derivedKey.resize(ScryptParameters::defaultDesiredKeyLength);
         if (scrypt(password.data(), password.size(), scryptParams->salt.data(),
                    scryptParams->salt.size(), scryptParams->n, scryptParams->r, scryptParams->p, derivedKey.data(),
                    ScryptParameters::defaultDesiredKeyLength) != 0) {
             throw DecryptionError::derivationFailed;
         }
->>>>>>> 4.11.1
         mac = computeMAC(derivedKey.end() - params.getKeyBytesSize(), derivedKey.end(), encrypted);
     } else if (auto* pbkdf2Params = std::get_if<PBKDF2Parameters>(&params.kdfParams); pbkdf2Params) {
         derivedKey.resize(PBKDF2Parameters::defaultDesiredKeyLength);
@@ -242,24 +238,9 @@ ZeroizingData EncryptedPayload::decrypt(const Data& password) const {
         [[maybe_unused]] auto result = aes_encrypt_key(derivedKey.data(), params.getKeyBytesSize(), &ctx);
         assert(result != EXIT_FAILURE);
 
-<<<<<<< HEAD
-        if (!encrypted.empty()) {
-            aes_ctr_decrypt(encrypted.data(), decrypted.data(), static_cast<int>(encrypted.size()), iv.data(),
-                            aes_ctr_cbuf_inc, &ctx);
-        }
-    } else if (encryption == TWStoredKeyEncryptionAes128Cbc) {
-        aes_decrypt_ctx ctx;
-        [[maybe_unused]] auto result = aes_decrypt_key(derivedKey.data(), params.getKeyBytesSize(), &ctx);
-        assert(result != EXIT_FAILURE);
-
-        for (auto i = 0ul; i < encrypted.size(); i += params.getKeyBytesSize()) {
-            aes_cbc_decrypt(encrypted.data() + i, decrypted.data() + i, params.getKeyBytesSize(), iv.data(), &ctx);
-        }
-=======
         aes_ctr_decrypt(encrypted.data(), decrypted.data(), static_cast<int>(encrypted.size()), iv.data(),
                         aes_ctr_cbuf_inc, &ctx);
         memzero(&ctx, sizeof(ctx));
->>>>>>> 4.11.1
     } else {
         throw DecryptionError::unsupportedCipher;
     }

@@ -20,6 +20,20 @@ namespace TW::Keystore {
 
 /// Set of parameters used when encoding
 struct EncryptionParameters {
+
+     static EncryptionParameters getPreset(enum TWStoredKeyEncryptionLevel preset, enum TWStoredKeyEncryption encryption = TWStoredKeyEncryptionAes128Ctr) {
+        switch (preset) {
+        case TWStoredKeyEncryptionLevelMinimal:
+            return { AESParameters::AESParametersFromEncryption(encryption), ScryptParameters::minimal() };
+        case TWStoredKeyEncryptionLevelWeak:
+        case TWStoredKeyEncryptionLevelDefault:
+        default:
+            return { AESParameters::AESParametersFromEncryption(encryption), ScryptParameters::weak() };
+        case TWStoredKeyEncryptionLevelStandard:
+            return { AESParameters::AESParametersFromEncryption(encryption), ScryptParameters::standard() };
+        }
+    }
+    
     std::int32_t getKeyBytesSize() const noexcept {
         return cipherParams.mKeyLength;
     }
